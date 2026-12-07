@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.net.Socket;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
+import java.util.function.BooleanSupplier;
 
 /**
  * Handles the full socket lifecycle for a client TCP connection: socket tuning, persistent
@@ -28,12 +29,22 @@ public final class ConnectionHandler {
     private final ServerConfig config;
     private final DynamicHeaderRouter router;
     private final ServerMetrics metrics;
+    private final BooleanSupplier keepAliveCapacityAvailable;
 
     public ConnectionHandler(
             ServerConfig config, DynamicHeaderRouter router, ServerMetrics metrics) {
+        this(config, router, metrics, () -> true);
+    }
+
+    public ConnectionHandler(
+            ServerConfig config,
+            DynamicHeaderRouter router,
+            ServerMetrics metrics,
+            BooleanSupplier keepAliveCapacityAvailable) {
         this.config = config;
         this.router = router;
         this.metrics = metrics;
+        this.keepAliveCapacityAvailable = keepAliveCapacityAvailable;
     }
 
     public void handle(Socket socket, boolean allowKeepAlive) {
@@ -84,7 +95,8 @@ public final class ConnectionHandler {
 
                 boolean keepOpen = allowKeepAlive
                         && request.keepAlive()
-                        && (handled + 1 < maxKeepAlive);
+                        && (handled + 1 < maxKeepAlive)
+                        && keepAliveCapacityAvailable.getAsBoolean();
 
                 long elapsed = System.nanoTime() - startNanos;
                 metrics.onRequestCompleted(request.method(), response.status(), elapsed);

@@ -186,8 +186,8 @@ public final class ServerConfig {
         private String host = "0.0.0.0";
         private int port = 8080;
         private ServerMode mode = ServerMode.THREAD_POOL;
-        private int corePoolSize = Math.max(16, cpus * 4);
-        private int maxPoolSize = Math.max(64, cpus * 16);
+        private int corePoolSize = Math.max(256, cpus * 16);
+        private int maxPoolSize = Math.max(512, cpus * 32);
         private int queueCapacity = 2048;
         private int acceptBacklog = 1024;
         private int socketReadTimeoutMs = 10_000;

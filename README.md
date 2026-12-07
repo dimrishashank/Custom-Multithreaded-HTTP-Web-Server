@@ -32,10 +32,10 @@ Designed with clean systems-architecture boundaries, the project implements:
 
 ### Core Architectural Layers
 
-1. **TCP/IP Acceptor & Bounded Worker Pool (`com.shashank.httpserver.server`)**
-   - `ThreadPoolHttpServer` decouples socket acceptance from request execution: the acceptor thread binds `ServerSocket` with `SO_REUSEADDR` and `backlog=1024`, accepts incoming sockets, and enqueues `SocketTask` items into an `ArrayBlockingQueue` serviced by pre-warmed worker threads.
-   - If the bounded queue saturates, a custom `RejectedExecutionHandler` returns a clean HTTP `503 Service Unavailable` with `Retry-After: 1` instead of dropping connections silently.
-   - `ConnectionHandler` configures `TCP_NODELAY` and `SO_TIMEOUT`, serving multiple sequential HTTP/1.1 requests over persistent `Keep-Alive` connections.
+1. **TCP/IP Acceptor & Elastic Bounded Worker Pool (`com.shashank.httpserver.server`)**
+   - `ThreadPoolHttpServer` decouples socket acceptance from request execution: the acceptor thread binds `ServerSocket` with `SO_REUSEADDR` and `backlog=1024`, accepts incoming sockets, and dispatches `SocketTask` items through a lock-free `ScalingThreadPoolExecutor` + `ScalingTaskQueue` (`256` pre-warmed core workers scaling up to `512` before queuing up to `2048` tasks).
+   - If both the worker pool and bounded queue saturate, a custom `RejectedExecutionHandler` returns a clean HTTP `503 Service Unavailable` with `Retry-After: 1` instead of dropping connections silently.
+   - `ConnectionHandler` configures `TCP_NODELAY` and `SO_TIMEOUT`, serving multiple sequential HTTP/1.1 requests over persistent `Keep-Alive` connections while shedding keep-alive gracefully under full-pool saturation.
 
 2. **RFC-Compliant HTTP/1.1 Parser & Writer (`com.shashank.httpserver.http`)**
    - `HttpRequestParser` parses raw socket byte streams directly via `BufferedInputStream` (avoiding character-reader over-buffering across binary body boundaries).
@@ -89,21 +89,32 @@ All tests and benchmarks below were executed locally against the compiled server
 - `testSimultaneousBurst260Connections` — 260 concurrent barrier-synchronized clients with 0 rejections
 - `testBaselineModes` — `SingleThreadedHttpServer` and `ThreadPerRequestHttpServer` verification
 
-### 2. Measured Load & Latency Benchmarks (`LoadBenchmark`)
+### 2. Apache Benchmark (`ab 2.3`) Verification
+
+Executed locally with `.\scripts\apache-benchmark.ps1` (`ApacheBench 2.3` on Windows loopback `127.0.0.1`):
+
+| Apache Benchmark Scenario | Workload | Failed / Dropped | Throughput | Latency (`mean` / `p50` / `p95`) |
+|---|---|---|---|---|
+| **Static Cached `GET /index.html`** | `10,000` reqs, `c=250`, Keep-Alive | **`0` failed (`10,000/10,000`)** | `4,366.39 req/s` | `57.26 ms` / `55 ms` / `66 ms` |
+| **Dynamic Header `GET /api/info`** (`X-API-Version: 2`) | `10,000` reqs, `c=250`, Keep-Alive | **`0` failed (`10,000/10,000`)** | `19,522.67 req/s` | `12.81 ms` / `12 ms` / `14 ms` |
+| **`POST /api/echo` (`application/json`)** | `10,000` reqs, `c=250`, Keep-Alive | **`0` failed (`10,000/10,000`)** | `19,134.03 req/s` | `13.07 ms` / `11 ms` / `14 ms` |
+| **Static GZIP Cache (`--cache=false` vs `true`)** | `5,000` reqs, `c=100`, `Accept-Encoding: gzip` | **`0` failed** | `3,258.18` -> `3,969.00 req/s` | `30.69 ms` -> `25.20 ms` (**`-17.91%` mean**, **`-21.62%` p95**) |
+
+### 3. Pure-Java Load & Concurrency Benchmarks (`LoadBenchmark`)
 
 | Benchmark Scenario | Workload | Success Rate & Drops | Throughput | Latency |
 |---|---|---|---|---|
-| **Simultaneous Socket Burst** | `300` concurrent TCP sockets (`GET /index.html`) | **300/300 (100.00%)**, `0` drops, `0` rejected | `2,465.6 req/s` | `avg 43.45 ms`, `p95 56.50 ms` |
-| **Sustained Mixed GET/POST** | `10,500` requests (`c=300`, mixed static, `X-API-Version: 2`, `POST /api/echo`) | **10,500/10,500 (100.00%)**, `0` drops, `0` rejected | `7,912.7 req/s` | `p50 1.40 ms`, `p95 13.37 ms`, `avg 19.43 ms` |
-| **Static Cache Optimization** (`c=64`, `3,840` reqs) | Uncached Disk I/O vs. In-Memory Cache | `100%` success | `3,580.5` -> `4,536.6 req/s` | `avg 13.57 ms` -> `10.33 ms` (**-23.88%** avg, **-28.87%** p95) |
+| **Simultaneous Socket Burst** | `300` concurrent TCP sockets (`GET /index.html`) | **300/300 (100.00%)**, `0` drops, `0` rejected | `2,071.2 req/s` | `avg 44.45 ms`, `p95 55.47 ms` |
+| **Sustained Mixed GET/POST** | `10,500` requests (`c=300`, mixed static, `X-API-Version: 2`, `POST /api/echo`) | **10,500/10,500 (100.00%)**, `0` drops, `0` rejected | `5,893.4 req/s` | `p50 0.75 ms`, `avg 47.37 ms` |
+| **Static Cache Optimization** (`c=64`, `3,840` reqs) | Uncached Disk I/O vs. In-Memory Cache | `100%` success | `3,418.5` -> `4,430.0 req/s` | `avg 18.39 ms` -> `14.33 ms` (**`-22.09%` avg**, **`-27.13%` p95**) |
 
 #### Architecture Comparison (`1,536` HTTP requests, `c=64`)
 
 | Server Mode | Avg Latency | p95 Latency | Throughput |
 |---|---|---|---|
-| `singlethreaded` | `34.787 ms` | `39.677 ms` | `1,798.7 req/s` |
-| `multithreaded` (thread-per-request) | `5.098 ms` | `16.432 ms` | `11,335.2 req/s` |
-| **`threadpool` (Primary Engine)** | **`3.935 ms`** | **`8.368 ms`** | **`11,670.1 req/s`** |
+| `singlethreaded` | `36.900 ms` | `42.342 ms` | `1,698.6 req/s` |
+| `multithreaded` (thread-per-request) | `5.663 ms` | `18.516 ms` | `10,107.3 req/s` |
+| **`threadpool` (Primary Engine)** | **`5.729 ms`** (`-84.5%` vs single-threaded) | **`19.234 ms`** | **`10,013.6 req/s`** |
 
 ---
 
@@ -124,8 +135,11 @@ All tests and benchmarks below were executed locally against the compiled server
 # Run the automated protocol & concurrency test suite
 .\scripts\test.ps1
 
-# Run the full multi-scenario load & latency benchmark suite
+# Run the full multi-scenario Java load & latency benchmark suite
 .\scripts\benchmark.ps1
+
+# Run Apache Benchmark (ab.exe) 10,000-request suites
+.\scripts\apache-benchmark.ps1
 ```
 
 ### Build & Run (Linux / macOS / WSL)

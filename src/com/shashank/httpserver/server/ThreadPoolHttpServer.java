@@ -11,7 +11,9 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
-import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -42,7 +44,16 @@ public final class ThreadPoolHttpServer implements HttpServerLifecycle {
         this.staticFileHandler = new StaticFileHandler(config, metrics);
         this.router = new DynamicHeaderRouter(config, metrics, staticFileHandler);
         DefaultRoutes.register(router);
-        this.connectionHandler = new ConnectionHandler(config, router, metrics);
+        this.connectionHandler = new ConnectionHandler(
+                config,
+                router,
+                metrics,
+                () -> {
+                    ThreadPoolExecutor pool = this.threadPool;
+                    return pool == null
+                            || pool.getPoolSize() < pool.getMaximumPoolSize()
+                            || pool.getQueue().isEmpty();
+                });
     }
 
     public DynamicHeaderRouter router() {
@@ -84,19 +95,25 @@ public final class ThreadPoolHttpServer implements HttpServerLifecycle {
             return;
         }
         ThreadFactory factory = new NamedWorkerFactory("http-worker-");
-        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+        ScalingTaskQueue taskQueue = new ScalingTaskQueue(config.queueCapacity());
+        ScalingThreadPoolExecutor pool = new ScalingThreadPoolExecutor(
                 config.corePoolSize(),
                 config.maxPoolSize(),
                 60L,
                 TimeUnit.SECONDS,
-                new ArrayBlockingQueue<>(config.queueCapacity()),
+                taskQueue,
                 factory,
                 (task, executor) -> {
+                    if (!executor.isShutdown() && taskQueue.forceOffer(task)) {
+                        return;
+                    }
                     if (task instanceof SocketTask socketTask) {
                         metrics.onConnectionRejected();
                         ConnectionHandler.rejectBusy(socketTask.socket);
                     }
+                    throw new RejectedExecutionException("ThreadPool queue saturated");
                 });
+        taskQueue.setExecutor(pool);
         pool.prestartAllCoreThreads();
         this.threadPool = pool;
         this.metrics.attachThreadPool(pool);
@@ -187,6 +204,74 @@ public final class ThreadPoolHttpServer implements HttpServerLifecycle {
         @Override
         public void run() {
             handler.handle(socket, true);
+        }
+    }
+
+    private static final class ScalingThreadPoolExecutor extends ThreadPoolExecutor {
+        private final AtomicInteger submittedTasks = new AtomicInteger(0);
+
+        private ScalingThreadPoolExecutor(
+                int corePoolSize,
+                int maximumPoolSize,
+                long keepAliveTime,
+                TimeUnit unit,
+                ScalingTaskQueue workQueue,
+                ThreadFactory threadFactory,
+                RejectedExecutionHandler handler) {
+            super(corePoolSize, maximumPoolSize, keepAliveTime, unit, workQueue, threadFactory, handler);
+        }
+
+        private int submittedCount() {
+            return submittedTasks.get();
+        }
+
+        @Override
+        public void execute(Runnable command) {
+            submittedTasks.incrementAndGet();
+            try {
+                super.execute(command);
+            } catch (RejectedExecutionException ex) {
+                submittedTasks.decrementAndGet();
+                // Rejection handler already sent HTTP 503 and closed the socket
+            }
+        }
+
+        @Override
+        protected void afterExecute(Runnable r, Throwable t) {
+            submittedTasks.decrementAndGet();
+            super.afterExecute(r, t);
+        }
+    }
+
+    private static final class ScalingTaskQueue extends LinkedBlockingQueue<Runnable> {
+        private static final long serialVersionUID = 1L;
+        private volatile ScalingThreadPoolExecutor executor;
+
+        private ScalingTaskQueue(int capacity) {
+            super(capacity);
+        }
+
+        private void setExecutor(ScalingThreadPoolExecutor executor) {
+            this.executor = executor;
+        }
+
+        @Override
+        public boolean offer(Runnable task) {
+            ScalingThreadPoolExecutor exec = this.executor;
+            if (exec != null) {
+                int currentPoolSize = exec.getPoolSize();
+                if (exec.submittedCount() <= currentPoolSize) {
+                    return super.offer(task);
+                }
+                if (currentPoolSize < exec.getMaximumPoolSize()) {
+                    return false;
+                }
+            }
+            return super.offer(task);
+        }
+
+        private boolean forceOffer(Runnable task) {
+            return super.offer(task);
         }
     }
 

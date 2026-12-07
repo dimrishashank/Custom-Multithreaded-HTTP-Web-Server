@@ -211,30 +211,11 @@ public final class LoadBenchmark {
                     ready.countDown();
                     go.await();
                     if (keepAlive) {
-                        try (Socket socket = new Socket()) {
-                            socket.setTcpNoDelay(true);
-                            socket.connect(new InetSocketAddress(host, port), 10_000);
-                            socket.setSoTimeout(10_000);
-                            OutputStream out = socket.getOutputStream();
-                            InputStream in = socket.getInputStream();
-                            for (int r = 0; r < reqsPerWorker; r++) {
-                                byte[] req = switch (r % 3) {
-                                    case 0 -> getStatic;
-                                    case 1 -> getHeaderV2;
-                                    default -> postPayload;
-                                };
-                                long t0 = System.nanoTime();
-                                out.write(req);
-                                out.flush();
-                                int status = readHttpStatusAndDrain(in);
-                                latencies[workerIdx * reqsPerWorker + r] = System.nanoTime() - t0;
-                                if (status == 200) {
-                                    ok.incrementAndGet();
-                                } else {
-                                    failed.incrementAndGet();
-                                }
-                            }
-                        }
+                        runWorkerKeepAlive(host, port, workerIdx, reqsPerWorker, latencies, ok, failed, r -> switch (r % 3) {
+                            case 0 -> getStatic;
+                            case 1 -> getHeaderV2;
+                            default -> postPayload;
+                        });
                     } else {
                         for (int r = 0; r < reqsPerWorker; r++) {
                             long t0 = System.nanoTime();
@@ -286,25 +267,7 @@ public final class LoadBenchmark {
                 try {
                     ready.countDown();
                     go.await();
-                    try (Socket socket = new Socket()) {
-                        socket.setTcpNoDelay(true);
-                        socket.connect(new InetSocketAddress(host, port), 10_000);
-                        socket.setSoTimeout(10_000);
-                        OutputStream out = socket.getOutputStream();
-                        InputStream in = socket.getInputStream();
-                        for (int r = 0; r < reqsPerWorker; r++) {
-                            long t0 = System.nanoTime();
-                            out.write(getStatic);
-                            out.flush();
-                            int status = readHttpStatusAndDrain(in);
-                            latencies[workerIdx * reqsPerWorker + r] = System.nanoTime() - t0;
-                            if (status == 200) {
-                                ok.incrementAndGet();
-                            } else {
-                                failed.incrementAndGet();
-                            }
-                        }
-                    }
+                    runWorkerKeepAlive(host, port, workerIdx, reqsPerWorker, latencies, ok, failed, r -> getStatic);
                 } catch (Exception ex) {
                     failed.incrementAndGet();
                 } finally {
@@ -320,6 +283,51 @@ public final class LoadBenchmark {
         long wallNanos = System.nanoTime() - tStart;
         exec.shutdownNow();
         return new BenchmarkResult(ok.get(), failed.get(), wallNanos, latencies);
+    }
+
+    private static void runWorkerKeepAlive(
+            String host,
+            int port,
+            int workerIdx,
+            int reqsPerWorker,
+            long[] latencies,
+            AtomicInteger ok,
+            AtomicInteger failed,
+            java.util.function.IntFunction<byte[]> requestProvider)
+            throws IOException {
+        Socket socket = null;
+        try {
+            OutputStream out = null;
+            InputStream in = null;
+            for (int r = 0; r < reqsPerWorker; r++) {
+                if (socket == null) {
+                    socket = new Socket();
+                    socket.setTcpNoDelay(true);
+                    socket.connect(new InetSocketAddress(host, port), 10_000);
+                    socket.setSoTimeout(10_000);
+                    out = socket.getOutputStream();
+                    in = socket.getInputStream();
+                }
+                long t0 = System.nanoTime();
+                out.write(requestProvider.apply(r));
+                out.flush();
+                HttpReply reply = readHttpReplyAndDrain(in);
+                latencies[workerIdx * reqsPerWorker + r] = System.nanoTime() - t0;
+                if (reply.statusCode == 200) {
+                    ok.incrementAndGet();
+                } else {
+                    failed.incrementAndGet();
+                }
+                if (reply.connectionClose) {
+                    socket.close();
+                    socket = null;
+                }
+            }
+        } finally {
+            if (socket != null) {
+                socket.close();
+            }
+        }
     }
 
     private static void sendWarmup(int port) throws IOException {
@@ -343,11 +351,11 @@ public final class LoadBenchmark {
             OutputStream out = socket.getOutputStream();
             out.write(req.getBytes(StandardCharsets.ISO_8859_1));
             out.flush();
-            return readHttpStatusAndDrain(socket.getInputStream());
+            return readHttpReplyAndDrain(socket.getInputStream()).statusCode;
         }
     }
 
-    private static int readHttpStatusAndDrain(InputStream in) throws IOException {
+    private static HttpReply readHttpReplyAndDrain(InputStream in) throws IOException {
         StringBuilder headers = new StringBuilder(256);
         int p3 = 0, p2 = 0, p1 = 0;
         while (true) {
@@ -369,10 +377,13 @@ public final class LoadBenchmark {
         int statusCode = Integer.parseInt(statusLine.split(" ")[1]);
 
         int contentLength = 0;
+        boolean connectionClose = false;
         for (String line : headerText.split("\r\n")) {
             if (line.regionMatches(true, 0, "Content-Length:", 0, 15)) {
                 contentLength = Integer.parseInt(line.substring(15).trim());
-                break;
+            } else if (line.regionMatches(true, 0, "Connection:", 0, 11)
+                    && line.substring(11).toLowerCase(java.util.Locale.ROOT).contains("close")) {
+                connectionClose = true;
             }
         }
         int remaining = contentLength;
@@ -384,16 +395,18 @@ public final class LoadBenchmark {
             }
             remaining -= read;
         }
-        return statusCode;
+        return new HttpReply(statusCode, connectionClose);
     }
+
+    private record HttpReply(int statusCode, boolean connectionClose) {}
 
     private static ServerConfig baseConfig(ServerConfig.ServerMode mode, boolean cache) {
         return ServerConfig.builder()
                 .host("127.0.0.1")
                 .port(0)
                 .mode(mode)
-                .corePoolSize(32)
-                .maxPoolSize(128)
+                .corePoolSize(256)
+                .maxPoolSize(512)
                 .queueCapacity(4096)
                 .acceptBacklog(1024)
                 .staticRoot(Path.of("public"))

@@ -44,12 +44,12 @@
     <text x="388" y="192" text-anchor="middle" fill="#94a3b8" font-size="11.5">backlog=1024 • SO_REUSEADDR</text>
 
     <rect x="286" y="220" width="205" height="58" rx="8" fill="#0f172a" stroke="#1e293b"/>
-    <text x="388" y="244" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="600">ArrayBlockingQueue</text>
-    <text x="388" y="264" text-anchor="middle" fill="#94a3b8" font-size="11.5">Bounded 2048-slot handoff</text>
+    <text x="388" y="244" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="600">ScalingTaskQueue</text>
+    <text x="388" y="264" text-anchor="middle" fill="#94a3b8" font-size="11.5">Elastic 2048-slot handoff</text>
 
     <rect x="286" y="292" width="205" height="68" rx="8" fill="#0f172a" stroke="#10b981" stroke-opacity="0.6"/>
     <text x="388" y="317" text-anchor="middle" fill="#10b981" font-size="13" font-weight="600">ThreadPoolExecutor</text>
-    <text x="388" y="337" text-anchor="middle" fill="#cbd5e1" font-size="11.5">Pre-warmed Core/Max Workers</text>
+    <text x="388" y="337" text-anchor="middle" fill="#cbd5e1" font-size="11.5">256 Core / 512 Max Workers</text>
     <text x="388" y="352" text-anchor="middle" fill="#94a3b8" font-size="11">TCP_NODELAY • 503 Guard</text>
   </g>
 
