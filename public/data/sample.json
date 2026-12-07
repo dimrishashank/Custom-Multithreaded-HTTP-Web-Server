@@ -1,0 +1,12 @@
+{
+  "project": "Custom Multithreaded HTTP Web Server",
+  "author": "Shashank Dimri",
+  "github": "https://github.com/dimrishashank",
+  "capabilities": [
+    "Raw TCP/IP ServerSocket with configurable accept backlog",
+    "Bounded ThreadPoolExecutor with pre-warmed worker threads",
+    "RFC-compliant HTTP/1.1 GET and POST parsing with Keep-Alive & Chunked encoding",
+    "Dynamic header routing (Accept negotiation, X-API-Version, X-Route-Profile)",
+    "In-memory static asset caching with ETag 304 and pre-compressed GZIP"
+  ]
+}

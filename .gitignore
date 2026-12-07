@@ -1,0 +1,24 @@
+# Compiled Java artifacts
+out/
+build/
+bin/
+target/
+*.class
+*.jar
+*.war
+*.ear
+
+# Logs and temporary benchmark outputs
+*.log
+*.jtl
+hs_err_pid*
+
+# IDE & OS files
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+.DS_Store
+Thumbs.db

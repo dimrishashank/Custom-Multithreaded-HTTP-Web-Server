@@ -1,0 +1,192 @@
+<p align="center">
+  <img src="assets/graphics/hero-banner.svg" alt="Custom Multithreaded HTTP Web Server — Shashank Dimri" width="100%"/>
+</p>
+
+<p align="center">
+  <a href="https://www.java.com/"><img src="https://img.shields.io/badge/Java-17%2B%20(Tested%20JDK%2023)-ED8B00?style=flat&logo=openjdk&logoColor=white" alt="Java 17+"/></a>
+  <img src="https://img.shields.io/badge/Transport-Raw_TCP%2FIP_Sockets-0284C7?style=flat" alt="Raw TCP/IP Sockets"/>
+  <img src="https://img.shields.io/badge/Protocol-HTTP%2F1.1_(RFC_9110%2F9112)-10B981?style=flat" alt="HTTP/1.1"/>
+  <img src="https://img.shields.io/badge/Dependencies-Zero_External_Libraries-8B5CF6?style=flat" alt="Zero Dependencies"/>
+  <a href="https://github.com/dimrishashank"><img src="https://img.shields.io/badge/GitHub-dimrishashank-181717?style=flat&logo=github" alt="GitHub"/></a>
+</p>
+
+---
+
+## 📌 Overview
+
+**Custom Multithreaded HTTP Web Server** is a high-concurrency HTTP/1.1 web server engineered from scratch in **Core Java** (zero external frameworks or servlet containers) over raw `java.net.ServerSocket` TCP/IP connections.
+
+Designed with clean systems-architecture boundaries, the project implements:
+- **Bounded Thread-Pool Concurrency (`ThreadPoolExecutor`)** with pre-warmed workers, explicit TCP listen backlog (`1024`), `TCP_NODELAY`, and HTTP `503` backpressure guards—plus upgraded `SingleThreaded` and `ThreadPerRequest` architectural comparison baselines.
+- **RFC-Compliant HTTP/1.1 Request Parsing** for `GET`, `POST`, `HEAD`, and `OPTIONS`—supporting persistent `Keep-Alive` framing, `Content-Length` and `Transfer-Encoding: chunked` payloads, `application/x-www-form-urlencoded` decoding, and request-smuggling rejection.
+- **Dynamic Header Routing (`DynamicHeaderRouter`)** ranking route handlers by path specificity and HTTP header predicates (`Accept` content negotiation, `X-API-Version` versioning, `X-Route-Profile` validation, and automatic `405 Allow` generation).
+- **Optimized Static File Delivery (`StaticFileCache`)** using lock-free concurrent reads, pre-compressed GZIP payloads, weak `ETag` conditional validation (`304 Not Modified`), and canonical path traversal protection (`403 Forbidden`).
+
+---
+
+## 🏗️ System Architecture
+
+<p align="center">
+  <img src="assets/graphics/architecture-diagram.svg" alt="Custom Multithreaded HTTP Web Server Architecture" width="100%"/>
+</p>
+
+### Core Architectural Layers
+
+1. **TCP/IP Acceptor & Bounded Worker Pool (`com.shashank.httpserver.server`)**
+   - `ThreadPoolHttpServer` decouples socket acceptance from request execution: the acceptor thread binds `ServerSocket` with `SO_REUSEADDR` and `backlog=1024`, accepts incoming sockets, and enqueues `SocketTask` items into an `ArrayBlockingQueue` serviced by pre-warmed worker threads.
+   - If the bounded queue saturates, a custom `RejectedExecutionHandler` returns a clean HTTP `503 Service Unavailable` with `Retry-After: 1` instead of dropping connections silently.
+   - `ConnectionHandler` configures `TCP_NODELAY` and `SO_TIMEOUT`, serving multiple sequential HTTP/1.1 requests over persistent `Keep-Alive` connections.
+
+2. **RFC-Compliant HTTP/1.1 Parser & Writer (`com.shashank.httpserver.http`)**
+   - `HttpRequestParser` parses raw socket byte streams directly via `BufferedInputStream` (avoiding character-reader over-buffering across binary body boundaries).
+   - Enforces HTTP/1.1 `Host` header validation, rejects ambiguous `Content-Length` + `Transfer-Encoding` combinations (`400 Bad Request`), enforces max header/body budgets (`431` / `413`), decodes `Transfer-Encoding: chunked`, and validates UTF-8 percent-encoded URLs.
+   - `HttpResponseWriter` batches headers and small bodies into minimal socket writes and suppresses response bodies for `HEAD`, `204`, and `304` per RFC 9110.
+
+3. **Dynamic Header Router (`com.shashank.httpserver.routing`)**
+   - Evaluates registered routes using method, exact/parameterized path matching (`/api/items/{id}`), and `HeaderRule` predicate specificity scoring.
+   - Automatically handles `OPTIONS` discovery and returns `405 Method Not Allowed` with accurate `Allow` headers when a path exists for another HTTP method.
+
+4. **Static Asset Cache & Security (`com.shashank.httpserver.staticfiles`)**
+   - `StaticFileHandler` canonicalizes filesystem paths via `Path.toRealPath()` to block directory traversal (`..` / encoded `%2e%2e` -> `403 Forbidden`).
+   - `StaticFileCache` caches raw and pre-gzipped assets in a `ConcurrentHashMap` with modification-timestamp invalidation, serving `304 Not Modified` on matching `If-None-Match` ETags and exposing `X-Cache: HIT | MISS | BYPASS`.
+
+5. **Concurrency Comparison Baselines (`com.shashank.httpserver.baselines`)**
+   - `SingleThreadedHttpServer`: Sequential accept-and-handle loop illustrating head-of-line blocking under concurrency.
+   - `ThreadPerRequestHttpServer`: Unbounded `new Thread(...)` per socket illustrating thread creation overhead vs. pooling.
+
+---
+
+## 🔌 Implemented Endpoints & Dynamic Header Rules
+
+| Method | Path | Header Rule / Behavior | Response |
+|---|---|---|---|
+| `GET` | `/` | `Accept: application/json` or `X-Response-Format: json` | `200 OK` JSON service descriptor (`Vary: Accept, X-Response-Format`) |
+| `GET` | `/` | Default browser (`text/html`) | Serves cached `public/index.html` dashboard |
+| `GET` | `/api/health` | — | `200 OK` JSON server health, mode, uptime, active connections |
+| `GET` | `/api/metrics` | — | `200 OK` JSON telemetry (connections, latency, cache hits/misses, pool stats) |
+| `GET` | `/api/routes` | — | `200 OK` JSON dump of registered routes and header rules |
+| `GET` | `/api/info` | Default (`v1`) vs `X-API-Version: 2` | `200 OK` dynamically routed `v1` or extended `v2` architecture payload |
+| `POST` | `/api/echo` | `Content-Length` or `Transfer-Encoding: chunked` | `200 OK` JSON echo of query params, form params, and body |
+| `POST` | `/api/submissions` | Default vs `X-Route-Profile: strict` (enforces JSON + non-empty body) | `201 Created` + `Location: /api/items/{id}` (or `415`/`400` in strict mode) |
+| `GET` | `/api/items/{id}` | `Accept: text/html` vs `application/json` | `200 OK` HTML or JSON item view |
+| `GET`/`HEAD` | `/*` | Static asset fallback (`If-None-Match`, `Accept-Encoding: gzip`) | `200 OK` / `304 Not Modified` / `403 Forbidden` / `404 Not Found` |
+
+---
+
+## 📊 Verification & Benchmark Results
+
+All tests and benchmarks below were executed locally against the compiled server (`JDK 23.0.1`, Windows loopback `127.0.0.1`) using the zero-dependency suites in [`tests/`](tests/com/shashank/httpserver/HttpServerTestSuite.java) and [`benchmarks/`](benchmarks/com/shashank/httpserver/LoadBenchmark.java):
+
+### 1. Automated Protocol & Concurrency Test Suite (`10/10` Passed)
+- `testStaticDeliveryAndCache` — MIME types (`html`, `css`, `json`) and `X-Cache: MISS` -> `HIT`
+- `testConditionalAndGzip` — Pre-compressed GZIP verification & `ETag` / `If-None-Match` `304`
+- `testHeadAndOptions` — Header-only `HEAD` framing & `OPTIONS` `Allow` discovery
+- `testDynamicHeaderRouting` — `Accept` negotiation and `X-API-Version: 2` route ranking
+- `testPostAndSubmissions` — Query/form decoding, strict header rule (`415`), `201 Created`, parameterized `GET /api/items/{id}`
+- `testChunkedTransferEncoding` — Raw socket `Transfer-Encoding: chunked` POST reassembly
+- `testSecurityAndRfcValidation` — Traversal (`403`), missing `Host` (`400`), `HTTP/1.0`, `405`, `505`, smuggling (`400`), `413`
+- `testPersistentKeepAliveReuse` — Multi-request HTTP/1.1 Keep-Alive connection reuse
+- `testSimultaneousBurst260Connections` — 260 concurrent barrier-synchronized clients with 0 rejections
+- `testBaselineModes` — `SingleThreadedHttpServer` and `ThreadPerRequestHttpServer` verification
+
+### 2. Measured Load & Latency Benchmarks (`LoadBenchmark`)
+
+| Benchmark Scenario | Workload | Success Rate & Drops | Throughput | Latency |
+|---|---|---|---|---|
+| **Simultaneous Socket Burst** | `300` concurrent TCP sockets (`GET /index.html`) | **300/300 (100.00%)**, `0` drops, `0` rejected | `2,465.6 req/s` | `avg 43.45 ms`, `p95 56.50 ms` |
+| **Sustained Mixed GET/POST** | `10,500` requests (`c=300`, mixed static, `X-API-Version: 2`, `POST /api/echo`) | **10,500/10,500 (100.00%)**, `0` drops, `0` rejected | `7,912.7 req/s` | `p50 1.40 ms`, `p95 13.37 ms`, `avg 19.43 ms` |
+| **Static Cache Optimization** (`c=64`, `3,840` reqs) | Uncached Disk I/O vs. In-Memory Cache | `100%` success | `3,580.5` -> `4,536.6 req/s` | `avg 13.57 ms` -> `10.33 ms` (**-23.88%** avg, **-28.87%** p95) |
+
+#### Architecture Comparison (`1,536` HTTP requests, `c=64`)
+
+| Server Mode | Avg Latency | p95 Latency | Throughput |
+|---|---|---|---|
+| `singlethreaded` | `34.787 ms` | `39.677 ms` | `1,798.7 req/s` |
+| `multithreaded` (thread-per-request) | `5.098 ms` | `16.432 ms` | `11,335.2 req/s` |
+| **`threadpool` (Primary Engine)** | **`3.935 ms`** | **`8.368 ms`** | **`11,670.1 req/s`** |
+
+---
+
+## 🚀 Getting Started
+
+### Prerequisites
+- **Java Development Kit (JDK) 17 or higher** (no external Maven/Gradle dependencies required)
+
+### Build & Run (PowerShell / Windows)
+
+```powershell
+# Compile src, tests, and benchmarks
+.\scripts\build.ps1
+
+# Start the primary ThreadPool HTTP Server on port 8080
+.\scripts\run.ps1 -Mode threadpool -Port 8080 -Cache true
+
+# Run the automated protocol & concurrency test suite
+.\scripts\test.ps1
+
+# Run the full multi-scenario load & latency benchmark suite
+.\scripts\benchmark.ps1
+```
+
+### Build & Run (Linux / macOS / WSL)
+
+```bash
+mkdir -p out
+javac --release 17 -d out $(find src tests benchmarks -name "*.java")
+
+# Start server
+java -cp out com.shashank.httpserver.Main --mode=threadpool --port=8080 --cache=true
+
+# Run tests & benchmarks
+java -cp out com.shashank.httpserver.HttpServerTestSuite
+java -cp out com.shashank.httpserver.LoadBenchmark
+
+# Optional: Run Apache Benchmark (requires apache2-utils / httpd)
+bash scripts/apache-benchmark.sh 8080 10000 250
+```
+
+### Quick Verification with `curl`
+
+```bash
+# Static HTML dashboard (browser negotiation)
+curl -i http://localhost:8080/
+
+# Dynamic header routing: JSON on "/" and v2 API info
+curl -i -H "Accept: application/json" http://localhost:8080/
+curl -i -H "X-API-Version: 2" http://localhost:8080/api/info
+
+# POST request with JSON body + strict profile routing
+curl -i -X POST -H "Content-Type: application/json" -H "X-Route-Profile: strict" \
+  -d '{"service":"http-core","status":"healthy"}' http://localhost:8080/api/submissions
+```
+
+---
+
+## 📁 Project Structure
+
+```text
+Custom-Multithreaded-HTTP-Web-Server/
+├── assets/graphics/                 # Hero banner & architecture SVG diagrams
+├── public/                          # Interactive web dashboard & static test assets
+├── scripts/                         # PowerShell & Apache Benchmark (ab) scripts
+├── src/com/shashank/httpserver/
+│   ├── Main.java                    # CLI entrypoint & server factory
+│   ├── config/                      # ServerConfig CLI/builder configuration
+│   ├── http/                        # HttpMethod, HttpStatus, HttpRequestParser, HttpResponseWriter
+│   ├── routing/                     # DynamicHeaderRouter, HeaderRule, DefaultRoutes, JsonUtil
+│   ├── staticfiles/                 # StaticFileHandler, StaticFileCache, CachedAsset, MimeTypes
+│   ├── metrics/                     # Lock-free ServerMetrics telemetry
+│   ├── server/                      # ThreadPoolHttpServer & ConnectionHandler
+│   └── baselines/                   # SingleThreadedHttpServer & ThreadPerRequestHttpServer
+├── tests/com/shashank/httpserver/   # Pure-Java RFC, routing, security & burst test suite
+└── benchmarks/com/shashank/httpserver/ # Pure-Java high-concurrency load benchmark harness
+```
+
+---
+
+## 👨‍💻 Author
+
+**Shashank Dimri** — *Software Engineer | Backend Systems & Machine Learning*
+- **GitHub:** [github.com/dimrishashank](https://github.com/dimrishashank)
+- **LinkedIn:** [linkedin.com/in/shashank-dimri](https://linkedin.com/in/shashank-dimri)
+- **Email:** [shashanklucky190@gmail.com](mailto:shashanklucky190@gmail.com)

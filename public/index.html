@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Custom Multithreaded HTTP Web Server | Shashank Dimri</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="hero">
+      <div class="badge">Core Java &bull; Raw TCP/IP Sockets &bull; HTTP/1.1</div>
+      <h1>Custom Multithreaded HTTP Web Server</h1>
+      <p class="subtitle">
+        Built from scratch by <strong>Shashank Dimri</strong> using raw <code>java.net.ServerSocket</code>,
+        pre-warmed bounded <code>ThreadPoolExecutor</code>, RFC-compliant <code>GET</code>/<code>POST</code>
+        parsing, dynamic header routing, and cached static asset delivery.
+      </p>
+      <div class="links">
+        <a href="/api/health" target="_blank">/api/health</a>
+        <a href="/api/metrics" target="_blank">/api/metrics</a>
+        <a href="/api/routes" target="_blank">/api/routes</a>
+        <a href="/data/sample.json" target="_blank">/data/sample.json</a>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Live Server Telemetry</h2>
+        <button id="refreshBtn" type="button">Refresh Metrics</button>
+      </div>
+      <div class="grid" id="metricsGrid">
+        <div class="metric"><span class="label">Concurrency Mode</span><strong id="mMode">--</strong></div>
+        <div class="metric"><span class="label">Total Requests</span><strong id="mReq">--</strong></div>
+        <div class="metric"><span class="label">Active Connections</span><strong id="mActive">--</strong></div>
+        <div class="metric"><span class="label">Peak Simultaneous</span><strong id="mPeak">--</strong></div>
+        <div class="metric"><span class="label">Avg Latency (ms)</span><strong id="mLat">--</strong></div>
+        <div class="metric"><span class="label">Cache Hits / Misses</span><strong id="mCache">--</strong></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Interactive Dynamic Header &amp; POST Tester</h2>
+      <div class="controls">
+        <label>
+          <span>X-API-Version</span>
+          <select id="apiVersion">
+            <option value="1">v1 (Default)</option>
+            <option value="2">v2 (Extended Architecture)</option>
+          </select>
+        </label>
+        <button id="testInfoBtn" type="button">Send GET /api/info</button>
+      </div>
+
+      <div class="controls">
+        <input id="echoInput" type="text" value='{"author":"Shashank Dimri","project":"http-server"}' />
+        <button id="testPostBtn" type="button">Send POST /api/echo</button>
+      </div>
+
+      <pre id="outputConsole">Click a button above to test live HTTP/1.1 dynamic routing and POST parsing...</pre>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
