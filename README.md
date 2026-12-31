@@ -13,13 +13,18 @@
 
 ---
 
+<!-- measurement-notes-v2 -->
+> **[Linux benchmark details and log checker](docs/linux-measurements.md)**
+> The Linux info endpoint completed 10,000 requests at 21,567.81 requests/s in a short loopback test. The Windows result for this endpoint was 19,522.67 requests/s. ApacheBench reports HTTP request failures. Packet loss requires a separate measurement.
+<!-- /measurement-notes-v2 -->
+
 ## 📌 Overview
 
-**Custom Multithreaded HTTP Web Server** is a high-concurrency HTTP/1.1 web server engineered from scratch in **Core Java** (zero external frameworks or servlet containers) over raw `java.net.ServerSocket` TCP/IP connections.
+**Custom Multithreaded HTTP Web Server** is a high-concurrency HTTP/1.1 web server engineered from scratch in **Core Java** (zero external frameworks or servlet containers) using `java.net.ServerSocket` over TCP.
 
 Designed with clean systems-architecture boundaries, the project implements:
 - **Bounded Thread-Pool Concurrency (`ThreadPoolExecutor`)** with pre-warmed workers, explicit TCP listen backlog (`1024`), `TCP_NODELAY`, and HTTP `503` backpressure guards—plus upgraded `SingleThreaded` and `ThreadPerRequest` architectural comparison baselines.
-- **RFC-Compliant HTTP/1.1 Request Parsing** for `GET`, `POST`, `HEAD`, and `OPTIONS`—supporting persistent `Keep-Alive` framing, `Content-Length` and `Transfer-Encoding: chunked` payloads, `application/x-www-form-urlencoded` decoding, and request-smuggling rejection.
+- **HTTP/1.1 Request Parsing** for `GET`, `POST`, `HEAD`, and `OPTIONS`—supporting persistent `Keep-Alive` framing, `Content-Length` and `Transfer-Encoding: chunked` payloads, `application/x-www-form-urlencoded` decoding, and request-smuggling rejection.
 - **Dynamic Header Routing (`DynamicHeaderRouter`)** ranking route handlers by path specificity and HTTP header predicates (`Accept` content negotiation, `X-API-Version` versioning, `X-Route-Profile` validation, and automatic `405 Allow` generation).
 - **Optimized Static File Delivery (`StaticFileCache`)** using lock-free concurrent reads, pre-compressed GZIP payloads, weak `ETag` conditional validation (`304 Not Modified`), and canonical path traversal protection (`403 Forbidden`).
 
@@ -38,7 +43,7 @@ Designed with clean systems-architecture boundaries, the project implements:
    - If both the worker pool and bounded queue saturate, a custom `RejectedExecutionHandler` returns a clean HTTP `503 Service Unavailable` with `Retry-After: 1` instead of dropping connections silently.
    - `ConnectionHandler` configures `TCP_NODELAY` and `SO_TIMEOUT`, serving multiple sequential HTTP/1.1 requests over persistent `Keep-Alive` connections while shedding keep-alive gracefully under full-pool saturation.
 
-2. **RFC-Compliant HTTP/1.1 Parser & Writer (`com.shashank.httpserver.http`)**
+2. **HTTP/1.1 Parser & Writer (`com.shashank.httpserver.http`)**
    - `HttpRequestParser` parses raw socket byte streams directly via `BufferedInputStream` (avoiding character-reader over-buffering across binary body boundaries).
    - Enforces HTTP/1.1 `Host` header validation, rejects ambiguous `Content-Length` + `Transfer-Encoding` combinations (`400 Bad Request`), enforces max header/body budgets (`431` / `413`), decodes `Transfer-Encoding: chunked`, and validates UTF-8 percent-encoded URLs.
    - `HttpResponseWriter` batches headers and small bodies into minimal socket writes and suppresses response bodies for `HEAD`, `204`, and `304` per RFC 9110.
@@ -76,7 +81,7 @@ Designed with clean systems-architecture boundaries, the project implements:
 
 ## 📊 Verification & Benchmark Results
 
-All tests and benchmarks below were executed locally against the compiled server (`JDK 23.0.1`, Windows loopback `127.0.0.1`) using the zero-dependency suites in [`tests/`](tests/com/shashank/httpserver/HttpServerTestSuite.java) and [`benchmarks/`](benchmarks/com/shashank/httpserver/LoadBenchmark.java):
+The Windows tests and Java benchmarks were executed locally against the compiled server (`JDK 23.0.1`, Windows loopback `127.0.0.1`) using the zero-dependency suites in [`tests/`](tests/com/shashank/httpserver/HttpServerTestSuite.java) and [`benchmarks/`](benchmarks/com/shashank/httpserver/LoadBenchmark.java):
 
 ### 1. Automated Protocol & Concurrency Test Suite (`10/10` Passed)
 - `testStaticDeliveryAndCache` — MIME types (`html`, `css`, `json`) and `X-Cache: MISS` -> `HIT`
@@ -87,14 +92,14 @@ All tests and benchmarks below were executed locally against the compiled server
 - `testChunkedTransferEncoding` — Raw socket `Transfer-Encoding: chunked` POST reassembly
 - `testSecurityAndRfcValidation` — Traversal (`403`), missing `Host` (`400`), `HTTP/1.0`, `405`, `505`, smuggling (`400`), `413`
 - `testPersistentKeepAliveReuse` — Multi-request HTTP/1.1 Keep-Alive connection reuse
-- `testSimultaneousBurst260Connections` — 260 concurrent barrier-synchronized clients with 0 rejections
+- `testSimultaneousBurst260Connections` — 260 client tasks released together with 0 rejections
 - `testBaselineModes` — `SingleThreadedHttpServer` and `ThreadPerRequestHttpServer` verification
 
 ### 2. Apache Benchmark (`ab 2.3`) Verification
 
 Executed locally with `.\scripts\apache-benchmark.ps1` (`ApacheBench 2.3` on **Windows loopback `127.0.0.1`**) and continuously re-executed on **Linux (`ubuntu-latest`)** via [GitHub Actions CI](.github/workflows/ci.yml) (downloadable `linux-ab-results` artifact on every run):
 
-| Apache Benchmark Scenario | Workload | Failed / Dropped | Throughput | Latency (`mean` / `p50` / `p95`) |
+| Apache Benchmark Scenario | Workload | Reported request failures | Throughput | Latency (`mean` / `p50` / `p95`) |
 |---|---|---|---|---|
 | **Static Cached `GET /index.html`** | `10,000` reqs, `c=250`, Keep-Alive | **`0` failed (`10,000/10,000`)** | `4,366.39 req/s` | `57.26 ms` / `55 ms` / `66 ms` |
 | **Dynamic Header `GET /api/info`** (`X-API-Version: 2`) | `10,000` reqs, `c=250`, Keep-Alive | **`0` failed (`10,000/10,000`)** | **`19,522.67 req/s`** *(in-memory JSON, loopback)* | `12.81 ms` / `12 ms` / `14 ms` |
@@ -103,12 +108,12 @@ Executed locally with `.\scripts\apache-benchmark.ps1` (`ApacheBench 2.3` on **W
 
 #### Verified Linux (`ubuntu-latest`) Apache Benchmark Results ([`benchmarks/linux_ab_results.txt`](benchmarks/linux_ab_results.txt), Run [`52972864674`](https://github.com/dimrishashank/Custom-Multithreaded-HTTP-Web-Server/actions/runs/52972864674))
 
-| Linux `ab 2.3` Scenario (`Linux 7.0`, OpenJDK 21, `127.0.0.1`) | Workload | Failed / Dropped | Throughput | Latency (`mean` / `p50` / `p95`) |
+| Linux `ab 2.3` Scenario (`Linux 7.0`, OpenJDK 21, `127.0.0.1`) | Workload | Reported request failures | Throughput | Latency (`mean` / `p50` / `p95`) |
 |---|---|---|---|---|
 | **Static Cached `GET /index.html`** | `10,000` reqs, `c=250`, Keep-Alive | **`0` failed (`10,000/10,000`)** | **`17,210.93 req/s`** | `14.53 ms` / `10 ms` / `25 ms` |
 | **Dynamic Header `GET /api/info`** (`X-API-Version: 2`) | `10,000` reqs, `c=250`, Keep-Alive | **`0` failed (`10,000/10,000`)** | **`21,567.81 req/s`** | `11.59 ms` / `10 ms` / `23 ms` |
 | **`POST /api/echo` (`application/json`)** | `10,000` reqs, `c=250`, Keep-Alive | **`0` failed (`10,000/10,000`)** | **`22,254.57 req/s`** | `11.23 ms` / `9 ms` / `19 ms` |
-| **Static GZIP Cache (`--cache=false` vs `true`)** | `5,000` reqs, `c=100`, `Accept-Encoding: gzip` | **`0` failed** | `7,219.91` -> **`10,568.93 req/s`** | `13.85 ms` -> **`9.46 ms`** (**`-31.69%` mean**, **`-60.4%` p95**) |
+| **Static GZIP Cache (`--cache=false` vs `true`)** | `5,000` reqs, `c=100`, `Accept-Encoding: gzip` | **`0` failed** | `7,219.91` -> **`10,568.93 req/s`** | `13.851 ms` -> **`9.462 ms`** (**`-31.69%` mean**, **`-60.4%` p95**) |
 
 #### GZIP Response Payload Savings (Exact Byte Compression)
 
@@ -120,14 +125,14 @@ Executed locally with `.\scripts\apache-benchmark.ps1` (`ApacheBench 2.3` on **W
 | `public/data/sample.json` | `532 B` | `369 B` | **`30.6%`** |
 | **Combined Static Bundle** | **`7,700 B`** | **`3,016 B`** | **`60.83%`** |
 
-> **Benchmark Transparency Note:** Peak `19,522.67 req/s` specifically measures the lightweight in-memory JSON route `GET /api/info` (`X-API-Version: 2`) over persistent HTTP/1.1 Keep-Alive on loopback (`127.0.0.1`), not disk-backed or cross-WAN traffic. Repository timeline: core server originally developed locally during Oct–Dec 2025, then refactored, test-verified, and published to GitHub in Dec 2026 (`Dockerfile`, Postman collection, and GZIP byte breakdown added Dec 31, 2026).
+> **Benchmark Transparency Note:** The Windows result of `19,522.67 req/s` specifically measures the lightweight in-memory JSON route `GET /api/info` (`X-API-Version: 2`) over persistent connections on loopback (`127.0.0.1`), not disk-backed or cross-WAN traffic. Repository timeline: core server originally developed locally during Oct–Dec 2025, then refactored, test-verified, and published to GitHub in Dec 2026 (`Dockerfile`, Postman collection, and GZIP byte breakdown added Dec 31, 2026).
 
 ### 3. Pure-Java Load & Concurrency Benchmarks (`LoadBenchmark`)
 
 | Benchmark Scenario | Workload | Success Rate & Drops | Throughput | Latency |
 |---|---|---|---|---|
-| **Simultaneous Socket Burst** | `300` concurrent TCP sockets (`GET /index.html`) | **300/300 (100.00%)**, `0` drops, `0` rejected | `2,071.2 req/s` | `avg 44.45 ms`, `p95 55.47 ms` |
-| **Sustained Mixed GET/POST** | `10,500` requests (`c=300`, mixed static, `X-API-Version: 2`, `POST /api/echo`) | **10,500/10,500 (100.00%)**, `0` drops, `0` rejected | `5,893.4 req/s` | `p50 0.75 ms`, `avg 47.37 ms` |
+| **Simultaneous Socket Burst** | `300` client tasks (`GET /index.html`) | **300/300 (100.00%)**, `0` reported failures, `0` rejected | `2,071.2 req/s` | `avg 44.45 ms`, `p95 55.47 ms` |
+| **Mixed GET/POST, short run** | `10,500` requests (`c=300`, mixed static, `X-API-Version: 2`, `POST /api/echo`) | **10,500/10,500 (100.00%)**, `0` reported failures, `0` rejected | `5,893.4 req/s` | `p50 0.75 ms`, `avg 47.37 ms` |
 | **Static Cache Optimization** (`c=64`, `3,840` reqs) | Uncached Disk I/O vs. In-Memory Cache | `100%` success | `3,418.5` -> `4,430.0 req/s` | `avg 18.39 ms` -> `14.33 ms` (**`-22.09%` avg**, **`-27.13%` p95**) |
 
 #### Architecture Comparison (`1,536` HTTP requests, `c=64`)
