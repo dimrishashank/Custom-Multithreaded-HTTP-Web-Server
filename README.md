@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/dimrishashank/Custom-Multithreaded-HTTP-Web-Server/actions/workflows/ci.yml"><img src="https://github.com/dimrishashank/Custom-Multithreaded-HTTP-Web-Server/actions/workflows/ci.yml/badge.svg" alt="CI Status"/></a>
   <a href="https://www.java.com/"><img src="https://img.shields.io/badge/Java-17%2B%20(Tested%20JDK%2023)-ED8B00?style=flat&logo=openjdk&logoColor=white" alt="Java 17+"/></a>
   <img src="https://img.shields.io/badge/Transport-Raw_TCP%2FIP_Sockets-0284C7?style=flat" alt="Raw TCP/IP Sockets"/>
   <img src="https://img.shields.io/badge/Protocol-HTTP%2F1.1_(RFC_9110%2F9112)-10B981?style=flat" alt="HTTP/1.1"/>
@@ -91,7 +92,7 @@ All tests and benchmarks below were executed locally against the compiled server
 
 ### 2. Apache Benchmark (`ab 2.3`) Verification
 
-Executed locally with `.\scripts\apache-benchmark.ps1` (`ApacheBench 2.3` on **Windows loopback `127.0.0.1`**); a Linux runner script is included at [`scripts/apache-benchmark.sh`](scripts/apache-benchmark.sh):
+Executed locally with `.\scripts\apache-benchmark.ps1` (`ApacheBench 2.3` on **Windows loopback `127.0.0.1`**) and continuously re-executed on **Linux (`ubuntu-latest`)** via [GitHub Actions CI](.github/workflows/ci.yml) (downloadable `linux-ab-results` artifact on every run):
 
 | Apache Benchmark Scenario | Workload | Failed / Dropped | Throughput | Latency (`mean` / `p50` / `p95`) |
 |---|---|---|---|---|

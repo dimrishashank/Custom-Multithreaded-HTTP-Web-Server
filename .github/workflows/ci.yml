@@ -1,0 +1,100 @@
+name: CI (Linux Build, Tests, ab & Docker)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-test-benchmark-docker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Compile Java 17-compatible sources, tests & benchmarks
+        run: |
+          mkdir -p out
+          javac --release 17 -d out $(find src tests benchmarks -name "*.java")
+
+      - name: Run automated protocol & concurrency test suite (10/10)
+        run: java -cp out com.shashank.httpserver.HttpServerTestSuite
+
+      - name: Install Apache Benchmark (ab) on Linux
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq apache2-utils curl
+
+      - name: Run Linux Apache Benchmark suite & capture log
+        run: |
+          LOG=linux_ab_results.txt
+          echo "=== OS & Java ===" | tee "$LOG"
+          uname -a | tee -a "$LOG"
+          java -version 2>&1 | tee -a "$LOG"
+          ab -V 2>&1 | head -n 2 | tee -a "$LOG"
+
+          echo '{"bench":"linux-ci","author":"Shashank Dimri"}' > /tmp/payload.json
+
+          java -cp out com.shashank.httpserver.Main --mode=threadpool --host=127.0.0.1 --port=18080 --cache=true --keep-alive-max=500 --quiet &
+          SRV_PID=$!
+          trap "kill $SRV_PID 2>/dev/null || true" EXIT
+          sleep 1
+
+          ab -n 500 -c 25 -k "http://127.0.0.1:18080/index.html" > /dev/null
+
+          echo -e "\n=== 1) Linux ab: Static Cached GET /index.html (10000 reqs, c=250, Keep-Alive) ===" | tee -a "$LOG"
+          ab -n 10000 -c 250 -k "http://127.0.0.1:18080/index.html" 2>&1 | tee -a "$LOG"
+
+          echo -e "\n=== 2) Linux ab: Dynamic Header GET /api/info (X-API-Version: 2, 10000 reqs, c=250, Keep-Alive) ===" | tee -a "$LOG"
+          ab -n 10000 -c 250 -k -H "X-API-Version: 2" "http://127.0.0.1:18080/api/info" 2>&1 | tee -a "$LOG"
+
+          echo -e "\n=== 3) Linux ab: POST /api/echo JSON (10000 reqs, c=250, Keep-Alive) ===" | tee -a "$LOG"
+          ab -n 10000 -c 250 -k -p /tmp/payload.json -T "application/json" "http://127.0.0.1:18080/api/echo" 2>&1 | tee -a "$LOG"
+
+          kill $SRV_PID 2>/dev/null || true
+          wait $SRV_PID 2>/dev/null || true
+
+          java -cp out com.shashank.httpserver.Main --mode=threadpool --host=127.0.0.1 --port=18081 --cache=false --keep-alive-max=500 --quiet &
+          U_PID=$!
+          sleep 1
+          echo -e "\n=== 4a) Linux ab: Uncached Disk I/O GZIP (5000 reqs, c=100) ===" | tee -a "$LOG"
+          ab -n 5000 -c 100 -k -H "Accept-Encoding: gzip" "http://127.0.0.1:18081/index.html" 2>&1 | tee -a "$LOG"
+          kill $U_PID 2>/dev/null || true
+          wait $U_PID 2>/dev/null || true
+
+          java -cp out com.shashank.httpserver.Main --mode=threadpool --host=127.0.0.1 --port=18082 --cache=true --keep-alive-max=500 --quiet &
+          C_PID=$!
+          sleep 1
+          echo -e "\n=== 4b) Linux ab: Cached Pre-GZIP (5000 reqs, c=100) ===" | tee -a "$LOG"
+          ab -n 5000 -c 100 -k -H "Accept-Encoding: gzip" "http://127.0.0.1:18082/index.html" 2>&1 | tee -a "$LOG"
+          kill $C_PID 2>/dev/null || true
+          wait $C_PID 2>/dev/null || true
+
+          cat "$LOG" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Linux Apache Benchmark log
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-ab-results
+          path: linux_ab_results.txt
+
+      - name: Build Docker image & smoke-test endpoints
+        run: |
+          docker build -t custom-http-server:ci .
+          docker run -d --name http-ci -p 8080:8080 custom-http-server:ci
+          trap "docker rm -f http-ci >/dev/null 2>&1 || true" EXIT
+          sleep 2
+          curl -sf http://127.0.0.1:8080/api/health
+          curl -sf -H "X-API-Version: 2" http://127.0.0.1:8080/api/info
+          curl -sf -H "Accept-Encoding: gzip" -o /dev/null -w "\nGZIP status=%{http_code} size=%{size_download}\n" http://127.0.0.1:8080/index.html
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: text/plain" -H "X-Route-Profile: strict" -d "bad" http://127.0.0.1:8080/api/submissions)
+          echo "Strict 415 check: HTTP $CODE"
+          test "$CODE" -eq 415
