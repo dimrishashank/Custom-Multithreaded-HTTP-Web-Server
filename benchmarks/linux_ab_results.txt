@@ -1,0 +1,290 @@
+=== OS & Java ===
+Linux runnervmtxfie 7.0.0-1024-azure #25-Ubuntu SMP PREEMPT Wed Dec  2 14:21:04 UTC 2026 x86_64 GNU/Linux
+openjdk version "21.0.13.1" 2026-11-17 LTS
+OpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)
+OpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)
+This is ApacheBench, Version 2.3 <$Revision: 1923142 $>
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://www.zeustech.net/
+
+=== 1) Linux ab: Static Cached GET /index.html (10000 reqs, c=250, Keep-Alive) ===
+This is ApacheBench, Version 2.3 <$Revision: 1923142 $>
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking 127.0.0.1 (be patient)
+Completed 1000 requests
+Completed 2000 requests
+Completed 3000 requests
+Completed 4000 requests
+Completed 5000 requests
+Completed 6000 requests
+Completed 7000 requests
+Completed 8000 requests
+Completed 9000 requests
+Completed 10000 requests
+Finished 10000 requests
+
+
+Server Software:        Shashank-HTTP-Core/1.0
+Server Hostname:        127.0.0.1
+Server Port:            18080
+
+Document Path:          /index.html
+Document Length:        2878 bytes
+
+Concurrency Level:      250
+Time taken for tests:   0.581 seconds
+Complete requests:      10000
+Failed requests:        0
+Keep-Alive requests:    10000
+Total transferred:      32270000 bytes
+HTML transferred:       28780000 bytes
+Requests per second:    17210.93 [#/sec] (mean)
+Time per request:       14.526 [ms] (mean)
+Time per request:       0.058 [ms] (mean, across all concurrent requests)
+Transfer rate:          54237.97 [Kbytes/sec] received
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:        0    0   2.1      0      17
+Processing:     0   14  24.3     10     300
+Waiting:        0   14  24.4     10     300
+Total:          0   14  25.8     10     310
+
+Percentage of the requests served within a certain time (ms)
+  50%     10
+  66%     11
+  75%     12
+  80%     13
+  90%     19
+  95%     25
+  98%     48
+  99%    148
+ 100%    310 (longest request)
+
+=== 2) Linux ab: Dynamic Header GET /api/info (X-API-Version: 2, 10000 reqs, c=250, Keep-Alive) ===
+This is ApacheBench, Version 2.3 <$Revision: 1923142 $>
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking 127.0.0.1 (be patient)
+Completed 1000 requests
+Completed 2000 requests
+Completed 3000 requests
+Completed 4000 requests
+Completed 5000 requests
+Completed 6000 requests
+Completed 7000 requests
+Completed 8000 requests
+Completed 9000 requests
+Completed 10000 requests
+Finished 10000 requests
+
+
+Server Software:        Shashank-HTTP-Core/1.0
+Server Hostname:        127.0.0.1
+Server Port:            18080
+
+Document Path:          /api/info
+Document Length:        314 bytes
+
+Concurrency Level:      250
+Time taken for tests:   0.464 seconds
+Complete requests:      10000
+Failed requests:        0
+Keep-Alive requests:    10000
+Total transferred:      6250000 bytes
+HTML transferred:       3140000 bytes
+Requests per second:    21567.81 [#/sec] (mean)
+Time per request:       11.591 [ms] (mean)
+Time per request:       0.046 [ms] (mean, across all concurrent requests)
+Transfer rate:          13163.94 [Kbytes/sec] received
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:        0    1   3.9      0      30
+Processing:     0   11   5.6     10      47
+Waiting:        0   11   5.6      9      47
+Total:          0   11   7.7     10      68
+
+Percentage of the requests served within a certain time (ms)
+  50%     10
+  66%     10
+  75%     11
+  80%     12
+  90%     19
+  95%     23
+  98%     43
+  99%     46
+ 100%     68 (longest request)
+
+=== 3) Linux ab: POST /api/echo JSON (10000 reqs, c=250, Keep-Alive) ===
+This is ApacheBench, Version 2.3 <$Revision: 1923142 $>
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking 127.0.0.1 (be patient)
+Completed 1000 requests
+Completed 2000 requests
+Completed 3000 requests
+Completed 4000 requests
+Completed 5000 requests
+Completed 6000 requests
+Completed 7000 requests
+Completed 8000 requests
+Completed 9000 requests
+Completed 10000 requests
+Finished 10000 requests
+
+
+Server Software:        Shashank-HTTP-Core/1.0
+Server Hostname:        127.0.0.1
+Server Port:            18080
+
+Document Path:          /api/echo
+Document Length:        187 bytes
+
+Concurrency Level:      250
+Time taken for tests:   0.449 seconds
+Complete requests:      10000
+Failed requests:        0
+Keep-Alive requests:    10000
+Total transferred:      4650000 bytes
+Total body sent:        2150000
+HTML transferred:       1870000 bytes
+Requests per second:    22254.57 [#/sec] (mean)
+Time per request:       11.234 [ms] (mean)
+Time per request:       0.045 [ms] (mean, across all concurrent requests)
+Transfer rate:          10105.83 [Kbytes/sec] received
+                        4672.59 kb/s sent
+                        14778.42 kb/s total
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:        0    1   3.2      0      24
+Processing:     1   10   4.8      9      48
+Waiting:        0   10   4.8      9      48
+Total:          1   11   6.6      9      48
+
+Percentage of the requests served within a certain time (ms)
+  50%      9
+  66%     11
+  75%     13
+  80%     14
+  90%     16
+  95%     19
+  98%     40
+  99%     42
+ 100%     48 (longest request)
+
+=== 4a) Linux ab: Uncached Disk I/O GZIP (5000 reqs, c=100) ===
+This is ApacheBench, Version 2.3 <$Revision: 1923142 $>
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking 127.0.0.1 (be patient)
+Completed 500 requests
+Completed 1000 requests
+Completed 1500 requests
+Completed 2000 requests
+Completed 2500 requests
+Completed 3000 requests
+Completed 3500 requests
+Completed 4000 requests
+Completed 4500 requests
+Completed 5000 requests
+Finished 5000 requests
+
+
+Server Software:        Shashank-HTTP-Core/1.0
+Server Hostname:        127.0.0.1
+Server Port:            18081
+
+Document Path:          /index.html
+Document Length:        1089 bytes
+
+Concurrency Level:      100
+Time taken for tests:   0.693 seconds
+Complete requests:      5000
+Failed requests:        0
+Keep-Alive requests:    5000
+Total transferred:      7325000 bytes
+HTML transferred:       5445000 bytes
+Requests per second:    7219.91 [#/sec] (mean)
+Time per request:       13.851 [ms] (mean)
+Time per request:       0.139 [ms] (mean, across all concurrent requests)
+Transfer rate:          10329.27 [Kbytes/sec] received
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:        0    0   2.1      0      22
+Processing:     0   13  22.7      6     176
+Waiting:        0   13  22.7      6     176
+Total:          0   13  23.1      6     176
+
+Percentage of the requests served within a certain time (ms)
+  50%      6
+  66%     10
+  75%     12
+  80%     14
+  90%     25
+  95%     53
+  98%    121
+  99%    128
+ 100%    176 (longest request)
+
+=== 4b) Linux ab: Cached Pre-GZIP (5000 reqs, c=100) ===
+This is ApacheBench, Version 2.3 <$Revision: 1923142 $>
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking 127.0.0.1 (be patient)
+Completed 500 requests
+Completed 1000 requests
+Completed 1500 requests
+Completed 2000 requests
+Completed 2500 requests
+Completed 3000 requests
+Completed 3500 requests
+Completed 4000 requests
+Completed 4500 requests
+Completed 5000 requests
+Finished 5000 requests
+
+
+Server Software:        Shashank-HTTP-Core/1.0
+Server Hostname:        127.0.0.1
+Server Port:            18082
+
+Document Path:          /index.html
+Document Length:        1089 bytes
+
+Concurrency Level:      100
+Time taken for tests:   0.473 seconds
+Complete requests:      5000
+Failed requests:        0
+Keep-Alive requests:    5000
+Total transferred:      7310001 bytes
+HTML transferred:       5445000 bytes
+Requests per second:    10568.93 [#/sec] (mean)
+Time per request:       9.462 [ms] (mean)
+Time per request:       0.095 [ms] (mean, across all concurrent requests)
+Transfer rate:          15089.62 [Kbytes/sec] received
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:        0    0   0.6      0       5
+Processing:     0    9  11.1      7     206
+Waiting:        0    9  11.1      7     206
+Total:          0    9  11.3      7     209
+
+Percentage of the requests served within a certain time (ms)
+  50%      7
+  66%      8
+  75%      9
+  80%     10
+  90%     14
+  95%     21
+  98%     38
+  99%     55
+ 100%    209 (longest request)

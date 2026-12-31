@@ -101,6 +101,15 @@ Executed locally with `.\scripts\apache-benchmark.ps1` (`ApacheBench 2.3` on **W
 | **`POST /api/echo` (`application/json`)** | `10,000` reqs, `c=250`, Keep-Alive | **`0` failed (`10,000/10,000`)** | `19,134.03 req/s` | `13.07 ms` / `11 ms` / `14 ms` |
 | **Static GZIP Cache (`--cache=false` vs `true`)** | `5,000` reqs, `c=100`, `Accept-Encoding: gzip` | **`0` failed** | `3,258.18` -> `3,969.00 req/s` | `30.69 ms` -> `25.20 ms` (**`-17.91%` mean**, **`-21.62%` p95**) |
 
+#### Verified Linux (`ubuntu-latest`) Apache Benchmark Results ([`benchmarks/linux_ab_results.txt`](benchmarks/linux_ab_results.txt), Run [`52972864674`](https://github.com/dimrishashank/Custom-Multithreaded-HTTP-Web-Server/actions/runs/52972864674))
+
+| Linux `ab 2.3` Scenario (`Linux 7.0`, OpenJDK 21, `127.0.0.1`) | Workload | Failed / Dropped | Throughput | Latency (`mean` / `p50` / `p95`) |
+|---|---|---|---|---|
+| **Static Cached `GET /index.html`** | `10,000` reqs, `c=250`, Keep-Alive | **`0` failed (`10,000/10,000`)** | **`17,210.93 req/s`** | `14.53 ms` / `10 ms` / `25 ms` |
+| **Dynamic Header `GET /api/info`** (`X-API-Version: 2`) | `10,000` reqs, `c=250`, Keep-Alive | **`0` failed (`10,000/10,000`)** | **`21,567.81 req/s`** | `11.59 ms` / `10 ms` / `23 ms` |
+| **`POST /api/echo` (`application/json`)** | `10,000` reqs, `c=250`, Keep-Alive | **`0` failed (`10,000/10,000`)** | **`22,254.57 req/s`** | `11.23 ms` / `9 ms` / `19 ms` |
+| **Static GZIP Cache (`--cache=false` vs `true`)** | `5,000` reqs, `c=100`, `Accept-Encoding: gzip` | **`0` failed** | `7,219.91` -> **`10,568.93 req/s`** | `13.85 ms` -> **`9.46 ms`** (**`-31.69%` mean**, **`-60.4%` p95**) |
+
 #### GZIP Response Payload Savings (Exact Byte Compression)
 
 | Static Asset | Raw Bytes | GZIP Bytes | Payload Reduction |
