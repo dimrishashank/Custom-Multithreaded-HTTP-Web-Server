@@ -1,0 +1,116 @@
+{
+  "info": {
+    "name": "Custom Multithreaded HTTP Web Server",
+    "description": "Verification collection covering static caching, GZIP/ETag conditional GET, dynamic header routing, POST echo, strict profile validation, HEAD, and OPTIONS.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Health Check (GET /api/health)",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/health" },
+      "event": [
+        {
+          "listen": "test",
+          "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));", "pm.test('JSON response', () => pm.response.to.be.json);"] }
+        }
+      ]
+    },
+    {
+      "name": "Metrics Telemetry (GET /api/metrics)",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/metrics" },
+      "event": [
+        { "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"] } }
+      ]
+    },
+    {
+      "name": "Registered Routes (GET /api/routes)",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/routes" }
+    },
+    {
+      "name": "Root Content Negotiation (JSON)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": "{{baseUrl}}/"
+      },
+      "event": [
+        { "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));", "pm.test('Vary header set', () => pm.response.to.have.header('Vary'));"] } }
+      ]
+    },
+    {
+      "name": "Dynamic Routing - Info v1 (Default)",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/info" }
+    },
+    {
+      "name": "Dynamic Routing - Info v2 (X-API-Version: 2)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "X-API-Version", "value": "2" }],
+        "url": "{{baseUrl}}/api/info"
+      },
+      "event": [
+        { "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"] } }
+      ]
+    },
+    {
+      "name": "Static Asset GZIP (GET /index.html)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Accept-Encoding", "value": "gzip" }],
+        "url": "{{baseUrl}}/index.html"
+      },
+      "event": [
+        { "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));", "pm.test('Content-Encoding gzip', () => pm.response.to.have.header('Content-Encoding', 'gzip'));"] } }
+      ]
+    },
+    {
+      "name": "POST /api/echo (JSON)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"service\":\"http-core\",\"status\":\"healthy\"}" },
+        "url": "{{baseUrl}}/api/echo"
+      }
+    },
+    {
+      "name": "POST /api/submissions (Strict Valid -> 201)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-Route-Profile", "value": "strict" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"title\":\"smoke-test\",\"owner\":\"shashank\"}" },
+        "url": "{{baseUrl}}/api/submissions"
+      },
+      "event": [
+        { "listen": "test", "script": { "exec": ["pm.test('Status is 201 Created', () => pm.response.to.have.status(201));", "pm.test('Location header present', () => pm.response.to.have.header('Location'));"] } }
+      ]
+    },
+    {
+      "name": "POST /api/submissions (Strict Missing JSON -> 415)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "text/plain" },
+          { "key": "X-Route-Profile", "value": "strict" }
+        ],
+        "body": { "mode": "raw", "raw": "invalid-content-type" },
+        "url": "{{baseUrl}}/api/submissions"
+      },
+      "event": [
+        { "listen": "test", "script": { "exec": ["pm.test('Status is 415', () => pm.response.to.have.status(415));"] } }
+      ]
+    },
+    {
+      "name": "OPTIONS Discovery (/api/info)",
+      "request": { "method": "OPTIONS", "url": "{{baseUrl}}/api/info" },
+      "event": [
+        { "listen": "test", "script": { "exec": ["pm.test('Allow header present', () => pm.response.to.have.header('Allow'));"] } }
+      ]
+    }
+  ]
+}

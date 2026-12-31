@@ -1,0 +1,9 @@
+.git
+.github
+out
+assets
+benchmarks
+tests
+scripts
+postman
+*.md

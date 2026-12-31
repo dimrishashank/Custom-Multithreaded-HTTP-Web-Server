@@ -91,14 +91,26 @@ All tests and benchmarks below were executed locally against the compiled server
 
 ### 2. Apache Benchmark (`ab 2.3`) Verification
 
-Executed locally with `.\scripts\apache-benchmark.ps1` (`ApacheBench 2.3` on Windows loopback `127.0.0.1`):
+Executed locally with `.\scripts\apache-benchmark.ps1` (`ApacheBench 2.3` on **Windows loopback `127.0.0.1`**); a Linux runner script is included at [`scripts/apache-benchmark.sh`](scripts/apache-benchmark.sh):
 
 | Apache Benchmark Scenario | Workload | Failed / Dropped | Throughput | Latency (`mean` / `p50` / `p95`) |
 |---|---|---|---|---|
 | **Static Cached `GET /index.html`** | `10,000` reqs, `c=250`, Keep-Alive | **`0` failed (`10,000/10,000`)** | `4,366.39 req/s` | `57.26 ms` / `55 ms` / `66 ms` |
-| **Dynamic Header `GET /api/info`** (`X-API-Version: 2`) | `10,000` reqs, `c=250`, Keep-Alive | **`0` failed (`10,000/10,000`)** | `19,522.67 req/s` | `12.81 ms` / `12 ms` / `14 ms` |
+| **Dynamic Header `GET /api/info`** (`X-API-Version: 2`) | `10,000` reqs, `c=250`, Keep-Alive | **`0` failed (`10,000/10,000`)** | **`19,522.67 req/s`** *(in-memory JSON, loopback)* | `12.81 ms` / `12 ms` / `14 ms` |
 | **`POST /api/echo` (`application/json`)** | `10,000` reqs, `c=250`, Keep-Alive | **`0` failed (`10,000/10,000`)** | `19,134.03 req/s` | `13.07 ms` / `11 ms` / `14 ms` |
 | **Static GZIP Cache (`--cache=false` vs `true`)** | `5,000` reqs, `c=100`, `Accept-Encoding: gzip` | **`0` failed** | `3,258.18` -> `3,969.00 req/s` | `30.69 ms` -> `25.20 ms` (**`-17.91%` mean**, **`-21.62%` p95**) |
+
+#### GZIP Response Payload Savings (Exact Byte Compression)
+
+| Static Asset | Raw Bytes | GZIP Bytes | Payload Reduction |
+|---|---:|---:|---:|
+| `public/index.html` | `2,878 B` | `1,089 B` | **`62.2%`** |
+| `public/styles.css` | `2,615 B` | `957 B` | **`63.4%`** |
+| `public/app.js` | `1,675 B` | `601 B` | **`64.1%`** |
+| `public/data/sample.json` | `532 B` | `369 B` | **`30.6%`** |
+| **Combined Static Bundle** | **`7,700 B`** | **`3,016 B`** | **`60.83%`** |
+
+> **Benchmark Transparency Note:** Peak `19,522.67 req/s` specifically measures the lightweight in-memory JSON route `GET /api/info` (`X-API-Version: 2`) over persistent HTTP/1.1 Keep-Alive on loopback (`127.0.0.1`), not disk-backed or cross-WAN traffic. Repository timeline: core server originally developed locally during Oct–Dec 2025, then refactored, test-verified, and published to GitHub in Dec 2026 (`Dockerfile`, Postman collection, and GZIP byte breakdown added Dec 31, 2026).
 
 ### 3. Pure-Java Load & Concurrency Benchmarks (`LoadBenchmark`)
 
@@ -158,6 +170,17 @@ java -cp out com.shashank.httpserver.LoadBenchmark
 # Optional: Run Apache Benchmark (requires apache2-utils / httpd)
 bash scripts/apache-benchmark.sh 8080 10000 250
 ```
+
+### Run with Docker
+
+```bash
+docker build -t custom-http-server .
+docker run --rm -p 8080:8080 custom-http-server
+```
+
+### Postman Collection
+
+Import [`postman/http_server.postman_collection.json`](postman/http_server.postman_collection.json) to test content negotiation, `X-API-Version: 2`, GZIP static delivery, `POST /api/echo`, strict `415`/`201` validation, and `OPTIONS` discovery.
 
 ### Quick Verification with `curl`
 
